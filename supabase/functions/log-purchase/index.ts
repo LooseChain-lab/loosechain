@@ -1,5 +1,5 @@
-import { calculateRoundUp } from "./roundup.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { calculateRoundUp } from "./roundup.ts";
 
 Deno.serve(async (req) => {
   try {
@@ -23,9 +23,31 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
-    const { amount_cents } = await req.json();
+    const { amount_cents, idempotency_key } = await req.json();
     if (!Number.isInteger(amount_cents) || amount_cents <= 0) {
       return new Response(JSON.stringify({ error: "Invalid purchase amount" }), { status: 400 });
+    }
+
+    // If this exact request was already processed, return the original result
+    // instead of creating a duplicate credit.
+    if (idempotency_key) {
+      const { data: existing } = await adminClient
+        .from("purchases")
+        .select("*, ledger_entries(*)")
+        .eq("account_id", user.id)
+        .eq("idempotency_key", idempotency_key)
+        .maybeSingle();
+
+      if (existing) {
+        return new Response(
+          JSON.stringify({
+            purchase: existing,
+            roundUpAmount: existing.ledger_entries[0]?.amount_cents ?? 0,
+            ledgerEntry: existing.ledger_entries[0],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
     }
 
     const { data: account, error: accountError } = await adminClient
@@ -38,11 +60,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Account not found" }), { status: 404 });
     }
 
-        const roundUpAmount = calculateRoundUp(amount_cents, account.round_up_unit);
+    const roundUpAmount = calculateRoundUp(amount_cents, account.round_up_unit);
 
     const { data: purchase, error: purchaseError } = await adminClient
       .from("purchases")
-      .insert({ account_id: user.id, amount_cents, currency: account.currency })
+      .insert({ account_id: user.id, amount_cents, currency: account.currency, idempotency_key })
       .select()
       .single();
 

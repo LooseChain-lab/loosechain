@@ -10,6 +10,14 @@ type LedgerEntry = {
   created_at: string;
 };
 
+function generateIdempotencyKey() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export default function HomeScreen() {
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
@@ -84,6 +92,7 @@ export default function HomeScreen() {
     }
     setLogging(true);
     const amount_cents = Math.round(dollars * 100);
+    const idempotency_key = generateIdempotencyKey();
     const { data: { session: currentSession } } = await supabase.auth.getSession();
 
     const response = await fetch(
@@ -94,7 +103,7 @@ export default function HomeScreen() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${currentSession?.access_token}`,
         },
-        body: JSON.stringify({ amount_cents }),
+        body: JSON.stringify({ amount_cents, idempotency_key }),
       }
     );
 
