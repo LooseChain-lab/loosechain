@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, Button, StyleSheet, Alert, FlatList, RefreshControl } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, Alert, FlatList, RefreshControl, ActivityIndicator, Keyboard, TouchableWithoutFeedback } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -14,11 +14,13 @@ export default function HomeScreen() {
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [purchaseAmount, setPurchaseAmount] = useState('');
   const [balanceCents, setBalanceCents] = useState(0);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [logging, setLogging] = useState(false);
+  const [initialLoad, setInitialLoad] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
@@ -37,12 +39,13 @@ export default function HomeScreen() {
 
     if (error) {
       Alert.alert('Error loading ledger', error.message);
+      setInitialLoad(false);
       return;
     }
 
     setEntries(data ?? []);
-    const total = (data ?? []).reduce((sum, e) => sum + e.amount_cents, 0);
-    setBalanceCents(total);
+    setBalanceCents((data ?? []).reduce((sum, e) => sum + e.amount_cents, 0));
+    setInitialLoad(false);
   }, [session]);
 
   useEffect(() => {
@@ -56,16 +59,16 @@ export default function HomeScreen() {
   }
 
   async function signUp() {
-    setLoading(true);
+    setAuthLoading(true);
     const { error } = await supabase.auth.signUp({ email, password });
-    setLoading(false);
+    setAuthLoading(false);
     if (error) Alert.alert('Sign up error', error.message);
   }
 
   async function signIn() {
-    setLoading(true);
+    setAuthLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
+    setAuthLoading(false);
     if (error) Alert.alert('Sign in error', error.message);
   }
 
@@ -79,6 +82,7 @@ export default function HomeScreen() {
       Alert.alert('Enter a valid purchase amount');
       return;
     }
+    setLogging(true);
     const amount_cents = Math.round(dollars * 100);
     const { data: { session: currentSession } } = await supabase.auth.getSession();
 
@@ -95,6 +99,7 @@ export default function HomeScreen() {
     );
 
     const result = await response.json();
+    setLogging(false);
     if (!response.ok) {
       Alert.alert('Error', result.error || 'Something went wrong');
       return;
@@ -106,67 +111,111 @@ export default function HomeScreen() {
 
   if (session) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.balanceLabel}>LooseChain Balance</Text>
-        <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="Purchase amount (e.g. 19.37)"
-          keyboardType="decimal-pad"
-          value={purchaseAmount}
-          onChangeText={setPurchaseAmount}
-        />
-        <Button title="Log Purchase" onPress={logPurchase} />
-
-        <Text style={styles.historyTitle}>Transaction History</Text>
-        <FlatList
-          data={entries}
-          keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          renderItem={({ item }) => (
-            <View style={styles.row}>
-              <Text>{new Date(item.created_at).toLocaleDateString()}</Text>
-              <Text>+${(item.amount_cents / 100).toFixed(2)}</Text>
-            </View>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={styles.container}>
+          <Text style={styles.balanceLabel}>LOOSECHAIN BALANCE</Text>
+          {initialLoad ? (
+            <ActivityIndicator style={{ marginVertical: 20 }} />
+          ) : (
+            <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
           )}
-          ListEmptyComponent={<Text style={{ color: '#999' }}>No transactions yet</Text>}
-        />
 
-        <Button title="Sign Out" onPress={signOut} />
-      </View>
+          <View style={styles.card}>
+            <TextInput
+              style={styles.input}
+              placeholder="Purchase amount (e.g. 19.37)"
+              placeholderTextColor="#999"
+              keyboardType="decimal-pad"
+              value={purchaseAmount}
+              onChangeText={setPurchaseAmount}
+            />
+            <Pressable
+              style={[styles.button, logging && styles.buttonDisabled]}
+              onPress={logPurchase}
+              disabled={logging}
+            >
+              {logging ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Log Purchase</Text>}
+            </Pressable>
+          </View>
+
+          <Text style={styles.historyTitle}>Transaction History</Text>
+          <FlatList
+            data={entries}
+            keyExtractor={(item) => item.id}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            renderItem={({ item }) => (
+              <View style={styles.row}>
+                <Text style={styles.rowDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
+                <Text style={styles.rowAmount}>+${(item.amount_cents / 100).toFixed(2)}</Text>
+              </View>
+            )}
+            ListEmptyComponent={
+              !initialLoad ? (
+                <Text style={styles.emptyText}>No transactions yet — log your first purchase above.</Text>
+              ) : null
+            }
+          />
+
+          <Pressable onPress={signOut} style={styles.signOutButton}>
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </Pressable>
+        </View>
+      </TouchableWithoutFeedback>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>LooseChain</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      <Button title="Sign Up" onPress={signUp} disabled={loading} />
-      <Button title="Sign In" onPress={signIn} disabled={loading} />
-    </View>
+    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+      <View style={styles.container}>
+        <Text style={styles.title}>LooseChain</Text>
+        <Text style={styles.subtitle}>Your loose change, accumulated digitally.</Text>
+        <View style={styles.card}>
+          <TextInput
+            style={styles.input}
+            placeholder="Email"
+            placeholderTextColor="#999"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            placeholderTextColor="#999"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+          />
+          <Pressable style={[styles.button, authLoading && styles.buttonDisabled]} onPress={signIn} disabled={authLoading}>
+            {authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign In</Text>}
+          </Pressable>
+          <Pressable style={styles.buttonSecondary} onPress={signUp} disabled={authLoading}>
+            <Text style={styles.buttonSecondaryText}>Create Account</Text>
+          </Pressable>
+        </View>
+      </View>
+    </TouchableWithoutFeedback>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, paddingTop: 60 },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
-  balanceLabel: { fontSize: 14, color: '#666', textAlign: 'center' },
-  balance: { fontSize: 42, fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
-  input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, marginBottom: 12 },
-  historyTitle: { fontSize: 16, fontWeight: '600', marginTop: 20, marginBottom: 8 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  container: { flex: 1, padding: 20, paddingTop: 60, backgroundColor: '#fafafa' },
+  title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 4 },
+  subtitle: { fontSize: 14, color: '#777', textAlign: 'center', marginBottom: 24 },
+  balanceLabel: { fontSize: 12, fontWeight: '600', color: '#888', textAlign: 'center', letterSpacing: 1 },
+  balance: { fontSize: 46, fontWeight: '700', textAlign: 'center', marginBottom: 20, color: '#1a1a1a' },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 20, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  input: { borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 15 },
+  button: { backgroundColor: '#1a1a1a', borderRadius: 8, padding: 14, alignItems: 'center' },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  buttonSecondary: { padding: 14, alignItems: 'center' },
+  buttonSecondaryText: { color: '#1a1a1a', fontWeight: '500', fontSize: 14 },
+  historyTitle: { fontSize: 15, fontWeight: '600', marginBottom: 10, color: '#333' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  rowDate: { color: '#666', fontSize: 14 },
+  rowAmount: { fontWeight: '600', color: '#1a7a2e', fontSize: 14 },
+  emptyText: { color: '#999', textAlign: 'center', marginTop: 20, fontSize: 14 },
+  signOutButton: { marginTop: 16, alignItems: 'center' },
+  signOutText: { color: '#999', fontSize: 13 },
 });
