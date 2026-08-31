@@ -1,3 +1,4 @@
+import { calculateRoundUp } from "./roundup.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 Deno.serve(async (req) => {
@@ -37,9 +38,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Account not found" }), { status: 404 });
     }
 
-    const unit = account.round_up_unit;
-    const remainder = amount_cents % unit;
-    const roundUpAmount = remainder === 0 ? 0 : unit - remainder;
+        const roundUpAmount = calculateRoundUp(amount_cents, account.round_up_unit);
 
     const { data: purchase, error: purchaseError } = await adminClient
       .from("purchases")
