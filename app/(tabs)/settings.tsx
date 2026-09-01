@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Alert, Pressable } from 'react-native';
 import { supabase } from '../../lib/supabase';
+import { Brand } from '../../constants/theme';
 
 const ROUND_UP_OPTIONS = [
   { label: 'Nearest $1', cents: 100 },
@@ -68,6 +69,7 @@ export default function SettingsScreen() {
           <Text style={roundUpUnit === option.cents ? styles.optionTextSelected : styles.optionText}>
             {option.label}
           </Text>
+          {roundUpUnit === option.cents && <View style={styles.checkDot} />}
         </Pressable>
       ))}
     </View>
@@ -75,11 +77,12 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, paddingTop: 60 },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 20 },
-  label: { fontSize: 14, color: '#666', marginBottom: 12 },
-  option: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 14, marginBottom: 10 },
-  optionSelected: { borderColor: '#333', backgroundColor: '#f0f0f0' },
-  optionText: { fontSize: 16 },
-  optionTextSelected: { fontSize: 16, fontWeight: '600' },
+  container: { flex: 1, padding: 20, paddingTop: 60, backgroundColor: Brand.background },
+  title: { fontSize: 24, fontWeight: '700', marginBottom: 20, color: Brand.dark },
+  label: { fontSize: 13, fontWeight: '600', color: Brand.muted, marginBottom: 12, letterSpacing: 0.5 },
+  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: Brand.border, borderRadius: 10, padding: 16, marginBottom: 10, backgroundColor: Brand.surface },
+  optionSelected: { borderColor: Brand.accent, borderWidth: 2 },
+  optionText: { fontSize: 16, color: Brand.dark },
+  optionTextSelected: { fontSize: 16, fontWeight: '700', color: Brand.dark },
+  checkDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Brand.accent },
 });

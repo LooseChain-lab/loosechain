@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Alert, FlatList, RefreshControl, ActivityIndicator, Keyboard, TouchableWithoutFeedback } from 'react-native';
 import { supabase } from '../../lib/supabase';
+import { Brand } from '../../constants/theme';
 import type { Session } from '@supabase/supabase-js';
 
 type LedgerEntry = {
@@ -122,12 +123,14 @@ export default function HomeScreen() {
     return (
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.container}>
-          <Text style={styles.balanceLabel}>LOOSECHAIN BALANCE</Text>
-          {initialLoad ? (
-            <ActivityIndicator style={{ marginVertical: 20 }} />
-          ) : (
-            <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
-          )}
+          <View style={styles.balanceCard}>
+            <Text style={styles.balanceLabel}>LOOSECHAIN BALANCE</Text>
+            {initialLoad ? (
+              <ActivityIndicator color={Brand.accent} style={{ marginVertical: 20 }} />
+            ) : (
+              <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
+            )}
+          </View>
 
           <View style={styles.card}>
             <TextInput
@@ -151,9 +154,10 @@ export default function HomeScreen() {
           <FlatList
             data={entries}
             keyExtractor={(item) => item.id}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Brand.accent} />}
             renderItem={({ item }) => (
               <View style={styles.row}>
+                <View style={styles.rowDot} />
                 <Text style={styles.rowDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
                 <Text style={styles.rowAmount}>+${(item.amount_cents / 100).toFixed(2)}</Text>
               </View>
@@ -176,6 +180,9 @@ export default function HomeScreen() {
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <View style={styles.container}>
+        <View style={styles.brandMark}>
+          <Text style={styles.brandMarkText}>LC</Text>
+        </View>
         <Text style={styles.title}>LooseChain</Text>
         <Text style={styles.subtitle}>Your loose change, accumulated digitally.</Text>
         <View style={styles.card}>
@@ -208,22 +215,26 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, paddingTop: 60, backgroundColor: '#fafafa' },
-  title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 4 },
-  subtitle: { fontSize: 14, color: '#777', textAlign: 'center', marginBottom: 24 },
-  balanceLabel: { fontSize: 12, fontWeight: '600', color: '#888', textAlign: 'center', letterSpacing: 1 },
-  balance: { fontSize: 46, fontWeight: '700', textAlign: 'center', marginBottom: 20, color: '#1a1a1a' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 20, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  input: { borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 15 },
-  button: { backgroundColor: '#1a1a1a', borderRadius: 8, padding: 14, alignItems: 'center' },
+  container: { flex: 1, padding: 20, paddingTop: 60, backgroundColor: Brand.background },
+  brandMark: { width: 56, height: 56, borderRadius: 16, backgroundColor: Brand.dark, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 16 },
+  brandMarkText: { color: Brand.accent, fontSize: 22, fontWeight: '800', letterSpacing: 0.5 },
+  title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 4, color: Brand.dark },
+  subtitle: { fontSize: 14, color: Brand.muted, textAlign: 'center', marginBottom: 24 },
+  balanceCard: { backgroundColor: Brand.dark, borderRadius: 16, paddingVertical: 28, alignItems: 'center', marginBottom: 20 },
+  balanceLabel: { fontSize: 12, fontWeight: '700', color: Brand.accent, letterSpacing: 1.5 },
+  balance: { fontSize: 48, fontWeight: '800', color: '#fff', marginTop: 8 },
+  card: { backgroundColor: Brand.surface, borderRadius: 12, padding: 16, marginBottom: 20, borderWidth: 1, borderColor: Brand.border },
+  input: { borderWidth: 1, borderColor: Brand.border, borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 15, color: Brand.dark },
+  button: { backgroundColor: Brand.accent, borderRadius: 8, padding: 14, alignItems: 'center' },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   buttonSecondary: { padding: 14, alignItems: 'center' },
-  buttonSecondaryText: { color: '#1a1a1a', fontWeight: '500', fontSize: 14 },
-  historyTitle: { fontSize: 15, fontWeight: '600', marginBottom: 10, color: '#333' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  rowDate: { color: '#666', fontSize: 14 },
-  rowAmount: { fontWeight: '600', color: '#1a7a2e', fontSize: 14 },
+  buttonSecondaryText: { color: Brand.dark, fontWeight: '500', fontSize: 14 },
+  historyTitle: { fontSize: 15, fontWeight: '700', marginBottom: 10, color: Brand.dark },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: Brand.border },
+  rowDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Brand.accent, marginRight: 10 },
+  rowDate: { color: Brand.muted, fontSize: 14, flex: 1 },
+  rowAmount: { fontWeight: '700', color: Brand.success, fontSize: 14 },
   emptyText: { color: '#999', textAlign: 'center', marginTop: 20, fontSize: 14 },
   signOutButton: { marginTop: 16, alignItems: 'center' },
   signOutText: { color: '#999', fontSize: 13 },
