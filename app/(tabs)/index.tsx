@@ -21,6 +21,7 @@ function generateIdempotencyKey() {
 
 export default function HomeScreen() {
   const [session, setSession] = useState<Session | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -67,6 +68,13 @@ export default function HomeScreen() {
     setRefreshing(false);
   }
 
+  async function tryDemo() {
+    setAuthLoading(true);
+    const { error } = await supabase.auth.signInAnonymously();
+    setAuthLoading(false);
+    if (error) Alert.alert('Error starting demo', error.message);
+  }
+
   async function signUp() {
     setAuthLoading(true);
     const { error } = await supabase.auth.signUp({ email, password });
@@ -83,6 +91,7 @@ export default function HomeScreen() {
 
   async function signOut() {
     await supabase.auth.signOut();
+    setShowOnboarding(true);
   }
 
   async function logPurchase() {
@@ -119,6 +128,7 @@ export default function HomeScreen() {
     await loadLedger();
   }
 
+  // Logged in: balance + purchase + history
   if (session) {
     return (
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
@@ -177,6 +187,51 @@ export default function HomeScreen() {
     );
   }
 
+  // Logged out, onboarding not yet dismissed: explain the concept
+  if (showOnboarding) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.brandMark}>
+          <Text style={styles.brandMarkText}>LC</Text>
+        </View>
+        <Text style={styles.title}>LooseChain</Text>
+        <Text style={styles.subtitle}>Your loose change, accumulated digitally.</Text>
+
+        <View style={styles.stepsCard}>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View>
+            <View style={styles.stepTextWrap}>
+              <Text style={styles.stepTitle}>You make a purchase</Text>
+              <Text style={styles.stepDesc}>Pay $19.37 for something, digitally.</Text>
+            </View>
+          </View>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View>
+            <View style={styles.stepTextWrap}>
+              <Text style={styles.stepTitle}>The change rounds up</Text>
+              <Text style={styles.stepDesc}>The $0.63 difference to $20.00 is calculated.</Text>
+            </View>
+          </View>
+          <View style={styles.stepRow}>
+            <View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View>
+            <View style={styles.stepTextWrap}>
+              <Text style={styles.stepTitle}>It accumulates for you</Text>
+              <Text style={styles.stepDesc}>Every round-up builds your LooseChain balance.</Text>
+            </View>
+          </View>
+        </View>
+
+        <Pressable style={styles.button} onPress={tryDemo} disabled={authLoading}>
+          {authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Try Demo (No Sign Up)</Text>}
+        </Pressable>
+        <Pressable style={styles.buttonSecondary} onPress={() => setShowOnboarding(false)}>
+          <Text style={styles.buttonSecondaryText}>Create a Real Account Instead</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // Logged out, onboarding dismissed: sign in / sign up
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <View style={styles.container}>
@@ -209,6 +264,9 @@ export default function HomeScreen() {
             <Text style={styles.buttonSecondaryText}>Create Account</Text>
           </Pressable>
         </View>
+        <Pressable onPress={() => setShowOnboarding(true)} style={styles.signOutButton}>
+          <Text style={styles.signOutText}>← Back</Text>
+        </Pressable>
       </View>
     </TouchableWithoutFeedback>
   );
@@ -220,6 +278,13 @@ const styles = StyleSheet.create({
   brandMarkText: { color: Brand.accent, fontSize: 22, fontWeight: '800', letterSpacing: 0.5 },
   title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 4, color: Brand.dark },
   subtitle: { fontSize: 14, color: Brand.muted, textAlign: 'center', marginBottom: 24 },
+  stepsCard: { backgroundColor: Brand.surface, borderRadius: 12, padding: 16, marginBottom: 24, borderWidth: 1, borderColor: Brand.border },
+  stepRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 },
+  stepNumber: { width: 28, height: 28, borderRadius: 14, backgroundColor: Brand.accent, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  stepNumberText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  stepTextWrap: { flex: 1 },
+  stepTitle: { fontSize: 15, fontWeight: '700', color: Brand.dark, marginBottom: 2 },
+  stepDesc: { fontSize: 13, color: Brand.muted },
   balanceCard: { backgroundColor: Brand.dark, borderRadius: 16, paddingVertical: 28, alignItems: 'center', marginBottom: 20 },
   balanceLabel: { fontSize: 12, fontWeight: '700', color: Brand.accent, letterSpacing: 1.5 },
   balance: { fontSize: 48, fontWeight: '800', color: '#fff', marginTop: 8 },
