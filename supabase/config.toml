@@ -20,3 +20,14 @@ entrypoint = "./functions/sponsor-roundup/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/sponsor-roundup/*.html" ]
+
+[functions.redeem-balance]
+enabled = true
+verify_jwt = false
+import_map = "./functions/redeem-balance/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/redeem-balance/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/redeem-balance/*.html" ]

@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, Alert, FlatList, RefreshControl, ActivityIndicator, Keyboard, TouchableWithoutFeedback } from 'react-native';
+import { useState, useCallback } from 'react';
+import { View, Text, Pressable, StyleSheet, Alert, FlatList, RefreshControl, ActivityIndicator, TextInput, Keyboard, TouchableWithoutFeedback } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { Brand } from '../../constants/theme';
 import type { Session } from '@supabase/supabase-js';
@@ -9,15 +10,9 @@ type LedgerEntry = {
   amount_cents: number;
   type: string;
   created_at: string;
+  merchant_id: string | null;
+  merchants: { name: string } | null;
 };
-
-function generateIdempotencyKey() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
 
 export default function HomeScreen() {
   const [session, setSession] = useState<Session | null>(null);
@@ -25,26 +20,22 @@ export default function HomeScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
-  const [purchaseAmount, setPurchaseAmount] = useState('');
   const [balanceCents, setBalanceCents] = useState(0);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [logging, setLogging] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
-    return () => authListener.subscription.unsubscribe();
-  }, []);
-
   const loadLedger = useCallback(async () => {
-    if (!session) return;
+    const { data: { session: currentSession } } = await supabase.auth.getSession();
+    setSession(currentSession);
+    if (!currentSession) {
+      setInitialLoad(false);
+      return;
+    }
+
     const { data, error } = await supabase
       .from('ledger_entries')
-      .select('id, amount_cents, type, created_at')
+      .select('id, amount_cents, type, created_at, merchant_id, merchants(name)')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -56,11 +47,16 @@ export default function HomeScreen() {
     setEntries(data ?? []);
     setBalanceCents((data ?? []).reduce((sum, e) => sum + e.amount_cents, 0));
     setInitialLoad(false);
-  }, [session]);
+  }, []);
 
-  useEffect(() => {
-    loadLedger();
-  }, [loadLedger]);
+  // Refresh every time this tab gains focus — not just on first app launch —
+  // so balance/history stay current after earning or redeeming on the
+  // Merchant Demo tab.
+  useFocusEffect(
+    useCallback(() => {
+      loadLedger();
+    }, [loadLedger])
+  );
 
   async function onRefresh() {
     setRefreshing(true);
@@ -73,6 +69,7 @@ export default function HomeScreen() {
     const { error } = await supabase.auth.signInAnonymously();
     setAuthLoading(false);
     if (error) Alert.alert('Error starting demo', error.message);
+    else await loadLedger();
   }
 
   async function signUp() {
@@ -80,6 +77,7 @@ export default function HomeScreen() {
     const { error } = await supabase.auth.signUp({ email, password });
     setAuthLoading(false);
     if (error) Alert.alert('Sign up error', error.message);
+    else await loadLedger();
   }
 
   async function signIn() {
@@ -87,103 +85,65 @@ export default function HomeScreen() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setAuthLoading(false);
     if (error) Alert.alert('Sign in error', error.message);
+    else await loadLedger();
   }
 
   async function signOut() {
     await supabase.auth.signOut();
+    setSession(null);
+    setEntries([]);
+    setBalanceCents(0);
     setShowOnboarding(true);
   }
 
-  async function logPurchase() {
-    const dollars = parseFloat(purchaseAmount);
-    if (isNaN(dollars) || dollars <= 0) {
-      Alert.alert('Enter a valid purchase amount');
-      return;
-    }
-    setLogging(true);
-    const amount_cents = Math.round(dollars * 100);
-    const idempotency_key = generateIdempotencyKey();
-    const { data: { session: currentSession } } = await supabase.auth.getSession();
-
-    const response = await fetch(
-      'https://xlxxraqfenwxmypbxfmr.supabase.co/functions/v1/log-purchase',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${currentSession?.access_token}`,
-        },
-        body: JSON.stringify({ amount_cents, idempotency_key }),
-      }
-    );
-
-    const result = await response.json();
-    setLogging(false);
-    if (!response.ok) {
-      Alert.alert('Error', result.error || 'Something went wrong');
-      return;
-    }
-
-    setPurchaseAmount('');
-    await loadLedger();
-  }
-
-  // Logged in: balance + purchase + history
+  // Logged in: balance + history only, read-only
   if (session) {
     return (
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={styles.container}>
-          <View style={styles.balanceCard}>
-            <Text style={styles.balanceLabel}>LOOSECHAIN BALANCE</Text>
-            {initialLoad ? (
-              <ActivityIndicator color={Brand.accent} style={{ marginVertical: 20 }} />
-            ) : (
-              <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
-            )}
-          </View>
-
-          <View style={styles.card}>
-            <TextInput
-              style={styles.input}
-              placeholder="Purchase amount (e.g. 19.37)"
-              placeholderTextColor="#999"
-              keyboardType="decimal-pad"
-              value={purchaseAmount}
-              onChangeText={setPurchaseAmount}
-            />
-            <Pressable
-              style={[styles.button, logging && styles.buttonDisabled]}
-              onPress={logPurchase}
-              disabled={logging}
-            >
-              {logging ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Log Purchase</Text>}
-            </Pressable>
-          </View>
-
-          <Text style={styles.historyTitle}>Transaction History</Text>
-          <FlatList
-            data={entries}
-            keyExtractor={(item) => item.id}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Brand.accent} />}
-            renderItem={({ item }) => (
-              <View style={styles.row}>
-                <View style={styles.rowDot} />
-                <Text style={styles.rowDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
-                <Text style={styles.rowAmount}>+${(item.amount_cents / 100).toFixed(2)}</Text>
-              </View>
-            )}
-            ListEmptyComponent={
-              !initialLoad ? (
-                <Text style={styles.emptyText}>No transactions yet — log your first purchase above.</Text>
-              ) : null
-            }
-          />
-
-          <Pressable onPress={signOut} style={styles.signOutButton}>
-            <Text style={styles.signOutText}>Sign Out</Text>
-          </Pressable>
+      <View style={styles.container}>
+        <View style={styles.balanceCard}>
+          <Text style={styles.balanceLabel}>LOOSECHAIN BALANCE</Text>
+          {initialLoad ? (
+            <ActivityIndicator color={Brand.accent} style={{ marginVertical: 20 }} />
+          ) : (
+            <Text style={styles.balance}>${(balanceCents / 100).toFixed(2)}</Text>
+          )}
         </View>
-      </TouchableWithoutFeedback>
+
+        <Text style={styles.historyTitle}>Transaction History</Text>
+        <FlatList
+          data={entries}
+          keyExtractor={(item) => item.id}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Brand.accent} />}
+          renderItem={({ item }) => {
+            const isRedemption = item.type === 'redemption';
+            return (
+              <View style={styles.row}>
+                <View style={[styles.rowDot, isRedemption && styles.rowDotRedeemed]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
+                  {item.merchants && (
+                    <Text style={isRedemption ? styles.redeemLabel : styles.sponsorLabel}>
+                      {isRedemption ? 'Redeemed at' : 'Earned at'} {item.merchants.name}
+                    </Text>
+                  )}
+                </View>
+                <Text style={[styles.rowAmount, isRedemption && styles.rowAmountNegative]}>
+                  {isRedemption ? '−' : '+'}${(Math.abs(item.amount_cents) / 100).toFixed(2)}
+                </Text>
+              </View>
+            );
+          }}
+          ListEmptyComponent={
+            !initialLoad ? (
+              <Text style={styles.emptyText}>No transactions yet — visit a merchant to start earning.</Text>
+            ) : null
+          }
+        />
+
+        <Pressable onPress={signOut} style={styles.signOutButton}>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </Pressable>
+      </View>
     );
   }
 
@@ -202,21 +162,21 @@ export default function HomeScreen() {
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View>
             <View style={styles.stepTextWrap}>
               <Text style={styles.stepTitle}>You make a purchase</Text>
-              <Text style={styles.stepDesc}>Pay $19.37 for something, digitally.</Text>
+              <Text style={styles.stepDesc}>Pay the rounded-up amount at a participating merchant.</Text>
             </View>
           </View>
           <View style={styles.stepRow}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View>
             <View style={styles.stepTextWrap}>
-              <Text style={styles.stepTitle}>The change rounds up</Text>
-              <Text style={styles.stepDesc}>The $0.63 difference to $20.00 is calculated.</Text>
+              <Text style={styles.stepTitle}>The change accumulates</Text>
+              <Text style={styles.stepDesc}>Your round-up builds a balance at that merchant.</Text>
             </View>
           </View>
           <View style={styles.stepRow}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>3</Text></View>
             <View style={styles.stepTextWrap}>
-              <Text style={styles.stepTitle}>It accumulates for you</Text>
-              <Text style={styles.stepDesc}>Every round-up builds your LooseChain balance.</Text>
+              <Text style={styles.stepTitle}>You use it back there</Text>
+              <Text style={styles.stepDesc}>Redeem your balance on a future visit to that merchant.</Text>
             </View>
           </View>
         </View>
@@ -298,8 +258,12 @@ const styles = StyleSheet.create({
   historyTitle: { fontSize: 15, fontWeight: '700', marginBottom: 10, color: Brand.dark },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: Brand.border },
   rowDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Brand.accent, marginRight: 10 },
+  rowDotRedeemed: { backgroundColor: '#c0392b' },
+  sponsorLabel: { fontSize: 11, color: Brand.success, fontWeight: '600', marginTop: 2 },
+  redeemLabel: { fontSize: 11, color: '#c0392b', fontWeight: '600', marginTop: 2 },
   rowDate: { color: Brand.muted, fontSize: 14, flex: 1 },
   rowAmount: { fontWeight: '700', color: Brand.success, fontSize: 14 },
+  rowAmountNegative: { color: '#c0392b' },
   emptyText: { color: '#999', textAlign: 'center', marginTop: 20, fontSize: 14 },
   signOutButton: { marginTop: 16, alignItems: 'center' },
   signOutText: { color: '#999', fontSize: 13 },
